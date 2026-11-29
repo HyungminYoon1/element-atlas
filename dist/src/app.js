@@ -24,15 +24,39 @@ for(const [value,label] of Object.entries(FAMILY_LABELS)){const option=node('opt
 const tiles=new Map();
 for(const e of ELEMENTS){const pos=position(e),button=node('button','element');button.style.gridRow=pos.row;button.style.gridColumn=pos.column;button.dataset.z=e.z;button.setAttribute('aria-label',`${e.z} ${e.name} ${e.symbol} · 상세 정보`);button.append(node('span','z',e.z),node('span','symbol',e.symbol),node('span','name',e.name));if(e.photos.length)button.append(node('i',hasSpecimen(e)?'has-photo':'has-photo observation'));button.addEventListener('click',()=>openElement(e.z));tiles.set(e.z,button);$('periodic-table').append(button);}
 for(const [row,text] of [[6,'57–71'],[7,'89–103'],[9,'란타넘족'],[10,'악티늄족']]){const label=node('span','group-marker',text);label.style.gridRow=row;$('periodic-table').append(label);}
-$('periodic-table').addEventListener('keydown',event=>{const z=Number(event.target.dataset.z);if(!z)return;const current=position(ELEMENTS[z-1]);let target;
-  if(event.key==='ArrowRight')target=ELEMENTS.find(e=>e.z===Math.min(118,z+1));if(event.key==='ArrowLeft')target=ELEMENTS.find(e=>e.z===Math.max(1,z-1));
-  if(event.key==='ArrowDown'||event.key==='ArrowUp'){const direction=event.key==='ArrowDown'?1:-1;target=ELEMENTS.filter(e=>position(e).column===current.column&&(position(e).row-current.row)*direction>0).sort((a,b)=>Math.abs(position(a).row-current.row)-Math.abs(position(b).row-current.row))[0];}
-  if(target){event.preventDefault();tiles.get(target.z).focus();}
+$('periodic-table').addEventListener('keydown',event=>{
+  const z=Number(event.target.dataset.z);
+  if(!z||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
+  const visible=ELEMENTS.filter(e=>tiles.get(e.z).tabIndex===0);
+  let target;
+  if(event.key==='ArrowRight')target=visible.find(e=>e.z>z);
+  else if(event.key==='ArrowLeft')target=visible.reverse().find(e=>e.z<z);
+  else{
+    const current=position(ELEMENTS[z-1]),direction=event.key==='ArrowDown'?1:-1;
+    target=visible.filter(e=>position(e).column===current.column&&(position(e).row-current.row)*direction>0)
+      .sort((a,b)=>Math.abs(position(a).row-current.row)-Math.abs(position(b).row-current.row))[0];
+  }
+  event.preventDefault();
+  if(target)tiles.get(target.z).focus();
 });
-function renderTable(){const term=$('search').value.trim().toLowerCase(),family=$('family').value,map=$('map').value,photo=$('photo-filter').value;let matches=0;const values=ELEMENTS.map(e=>e[map]).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);
-  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=(!term||`${e.z} ${e.name} ${e.alias} ${e.symbol} ${e.english}`.toLowerCase().includes(term))&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches++;}
-  $('match-count').textContent=`${matches} / 118개`;$('map-note').textContent=map==='family'?'숫자는 원자번호입니다. 초록 점은 표본 사진, 주황 점은 방전광 등 관측 자료입니다.':`진한 색일수록 값이 큽니다. 회색은 자료가 없는 항목입니다. ${map==='melting'||map==='density'?'측정 조건과 동소체에 따라 값이 달라집니다.':'PubChem 수록 값 기준입니다.'}`;
+function renderTable(){const term=$('search').value.trim().toLowerCase(),family=$('family').value,map=$('map').value,photo=$('photo-filter').value;const matches=[];const values=ELEMENTS.map(e=>e[map]).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);
+  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=(!term||`${e.z} ${e.name} ${e.alias} ${e.symbol} ${e.english}`.toLowerCase().includes(term))&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.tabIndex=matched?0:-1;tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches.push(e);}
+  const only=matches.length===1?matches[0]:null,openMatch=$('open-match');
+  openMatch.hidden=!only;
+  openMatch.value=only?String(only.z):'';
+  openMatch.textContent=only?`${only.name} 상세 보기`:'';
+  $('match-count').textContent=matches.length?`${matches.length} / 118개`:'0 / 118개 · 검색어나 필터를 바꿔 보세요.';
+  $('map-note').textContent=map==='family'?'숫자는 원자번호입니다. 초록 점은 표본 사진, 주황 점은 방전광 등 관측 자료입니다.':`진한 색일수록 값이 큽니다. 회색은 자료가 없는 항목입니다. ${map==='melting'||map==='density'?'측정 조건과 동소체에 따라 값이 달라집니다.':'PubChem 수록 값 기준입니다.'}`;
 }
+$('open-match').addEventListener('click',event=>{
+  if(event.currentTarget.value)openElement(Number(event.currentTarget.value));
+});
+$('search').addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.repeat&&!$('open-match').hidden){
+    event.preventDefault();
+    $('open-match').click();
+  }
+});
 for(const id of ['search','family','map','photo-filter'])$(id).addEventListener(id==='search'?'input':'change',renderTable);
 function factsList(element,compact=false){const dl=node('dl','facts');const rows=[['원자번호',element.z],['위치',`${element.period}주기${element.group?` · ${element.group}족`:` · ${FAMILY_LABELS[element.family]}`}`],['표준 원자량',element.mass??'표준값 없음'],['전기음성도',element.electronegativity??'자료 없음'],['제1 이온화 에너지',element.ionization==null?'자료 없음':`${element.ionization} eV`],['밀도',element.density==null?'자료 없음':`${element.density} g/cm³`],['녹는점',element.melting==null?'자료 없음':`${element.melting} K`],['끓는점',element.boiling==null?'자료 없음':`${element.boiling} K`]];if(!compact)rows.push(['표준 상태',({'Solid':'고체','Gas':'기체','Liquid':'액체','Expected to be a Gas':'기체로 예측'}[element.state]||element.state)],['산화수',element.oxidation||'자료 없음']);for(const [label,value] of rows)dl.append(node('dt',null,label),node('dd',null,value));return dl;}
 function cellDiagram(crystal){const ns='http://www.w3.org/2000/svg';const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 150 160');svg.setAttribute('role','img');svg.setAttribute('aria-label','단위격자 외곽 도식');

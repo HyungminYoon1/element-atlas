@@ -137,3 +137,25 @@ test('edge-browser: quota import is memory only and other-app data remains byte 
   assert.equal(await p.evaluate(()=>localStorage.getItem('web-lab-progress-v1')),'QA sibling sentinel');
 });
 
+test('one filtered element opens from search or the result button on a narrow screen',async t=>{
+  const p=await fresh(t);
+  await p.setViewportSize({width:320,height:780});
+  await p.locator('[data-tab="explore"]').click();
+  const search=p.locator('#search'),result=p.locator('#open-match'),dialog=p.locator('#element-dialog');
+  await search.fill('radon');
+  assert.equal(await p.locator('#match-count').innerText(),'1 / 118개');
+  await search.press('Enter');
+  assert.equal(await dialog.evaluate(el=>el.open),true);
+  assert.equal(await dialog.locator('h2').innerText(),'라돈');
+  await p.keyboard.press('Escape');
+  assert.equal(await search.evaluate(el=>el===document.activeElement),true);
+  await result.click();await p.locator('#close-detail').click();
+  const matches=p.locator('#periodic-table button[tabindex="0"]');
+  assert.equal(await matches.count(),1);
+  await matches.first().focus();await p.keyboard.press('ArrowRight');
+  assert.equal(await p.evaluate(()=>document.activeElement.dataset.z),'86');
+  await search.fill('no-such-element');await search.press('Enter');
+  assert.equal(await result.isHidden(),true);assert.equal(await matches.count(),0);
+  assert.equal(await dialog.evaluate(el=>el.open),false);
+  await search.fill('');assert.equal(await matches.count(),118);
+});
