@@ -1,7 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ELEMENTS,DATASET } from '../dist/src/elements.js';
-import { position,electronCount,generateQuiz,parsePractice,emptyPractice,recordAnswer,QUESTION_TYPES } from '../dist/src/model.js';
+import { searchElements,position,electronCount,generateQuiz,parsePractice,emptyPractice,recordAnswer,QUESTION_TYPES } from '../dist/src/model.js';
+test('table search prioritizes exact numbers, symbols and names before partial matches', () => {
+  for (const element of ELEMENTS) {
+    for (const term of [String(element.z), element.symbol, element.symbol.toLowerCase(), element.name, element.english, element.alias].filter(Boolean)) {
+      assert.deepEqual(searchElements(term).map(match => match.z), [element.z], term);
+    }
+  }
+  assert.deepEqual(searchElements(' 08 ').map(match => match.name), ['산소']);
+  assert.deepEqual(searchElements('oxy').map(match => match.z), [8]);
+  assert.deepEqual(searchElements('산소').map(match => match.z), [8]);
+  assert.equal(searchElements('').length, 118);
+  for (const term of ['0', '119', '없는 원소']) assert.deepEqual(searchElements(term), []);
+});
+
 test('118 elements have unique positions, complete electron counts and real nullable facts',()=>{assert.equal(ELEMENTS.length,118);const locations=new Set();for(const [i,e] of ELEMENTS.entries()){assert.equal(e.z,i+1);assert.equal(electronCount(e.configuration),e.z,`${e.symbol} electrons`);const p=position(e),key=`${p.row}:${p.column}`;assert(!locations.has(key));locations.add(key);assert(p.row>=1&&p.row<=10&&p.column>=1&&p.column<=18);assert(e.name&&e.symbol&&e.family);assert(e.mass===null||typeof e.mass==='string');}assert.equal(ELEMENTS[117].photos.length,0);assert.equal(ELEMENTS[117].mass,null);});
 test('current CIAAW revisions are distinct from PubChem rounded isotope masses',()=>{assert.equal(ELEMENTS[39].mass,'91.222(3)');assert.equal(ELEMENTS[63].mass,'157.249(2)');assert.equal(ELEMENTS[70].mass,'174.96669(5)');assert(ELEMENTS[0].mass.startsWith('['));});
 test('every seed and level produces four unambiguous options with stable answers',()=>{const types=new Set();for(let seed=0;seed<300;seed++)for(let level=1;level<=4;level++){const q=generateQuiz({seed,level,count:30});assert.deepEqual(q,generateQuiz({seed,level,count:30}));for(const x of q){assert.equal(new Set(x.options).size,4);assert(x.answer>=0&&x.answer<4);assert(x.explanation.length>20);assert(x.elements.every(z=>z>=1&&z<=118));types.add(x.type);}}assert.deepEqual([...types].sort(),QUESTION_TYPES.map(t=>t.id).sort());});

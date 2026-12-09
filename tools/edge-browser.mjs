@@ -31,6 +31,18 @@ const key='element-atlas-practice-v1';
 const record=n=>JSON.stringify({version:1,answered:n,correct:n,entries:[]});
 async function start(page){await page.locator('[data-tab="practice"]').click();await page.locator('#level').selectOption('1');await page.locator('#category').selectOption('calculation');await page.locator('#start-quiz').click();}
 async function answerIon(page){const s=await page.locator('.question').textContent();const m=s.match(/전하가 ([+-]?\d+).*원자번호 (\d+)/);assert.ok(m,'independent ion fixture');await page.locator('.answer').filter({hasText:new RegExp('^\\d'+(Number(m[2])-Number(m[1]))+'$')}).click();}
+test('enter on a navigation button keeps the answered question for the next visit', async t => {
+  const p = await fresh(t);
+  await start(p);
+  await p.locator('.answer').first().click();
+  const before = await p.locator('.quiz-top').innerText();
+  await p.locator('[data-tab="notebook"]').press('Enter');
+  await p.locator('[data-tab="practice"]').click();
+  assert.equal(await p.locator('.quiz-top').innerText(), before);
+  await p.locator('#next-question').press('Enter');
+  assert.match(await p.locator('.quiz-top').innerText(), /2 \/ /);
+});
+
 test('edge-browser: detached answer cannot score the next question',async t=>{
   const p=await fresh(t);await start(p);
   await p.evaluate(()=>window.oldAnswer=document.querySelector('.answer'));

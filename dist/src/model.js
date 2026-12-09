@@ -6,6 +6,22 @@ export const LEVELS = ['기초 탐색','개념 연결','정량 추론','심화 �
 export const CATEGORIES = {all:'종합',identity:'원소·주기율표',electrons:'전자배치',properties:'주기적 성질',calculation:'이온·동위원소'};
 export function rng(seed) { let s=seed>>>0;return()=>{s+=0x6d2b79f5;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;}; }
 export function shuffle(items, random) { const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a; }
+export function searchElements(query) {
+  const term = query.trim().normalize('NFC').toLowerCase();
+  if (!term) return ELEMENTS;
+  if (/^\d+$/.test(term)) {
+    const element = ELEMENTS[Number(term) - 1];
+    return element ? [element] : [];
+  }
+  const exact = ELEMENTS.filter(element =>
+    [element.symbol, element.name, element.alias, element.english].some(name => name?.toLowerCase() === term)
+  );
+  if (exact.length) return exact;
+  return ELEMENTS.filter(element =>
+    [element.z, element.name, element.alias, element.symbol, element.english].join(' ').toLowerCase().includes(term)
+  );
+}
+
 export function position(element) {
   if(element.z>=57&&element.z<=71)return {row:9,column:element.z-53};
   if(element.z>=89&&element.z<=103)return {row:10,column:element.z-85};

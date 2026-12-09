@@ -1,6 +1,6 @@
 import { ELEMENTS, DATASET } from './elements.js';
 import { PHOTO_PHASES,PHOTO_KINDS,hasSpecimen,matchesPhoto,photoCoverageLabel } from './photo-model.js';
-import { FAMILY_LABELS, PRACTICE_KEY, position, generateQuiz, emptyPractice, parsePractice, recordAnswer, LEVELS, CATEGORIES } from './model.js';
+import { FAMILY_LABELS, PRACTICE_KEY, position, searchElements, generateQuiz, emptyPractice, parsePractice, recordAnswer, LEVELS, CATEGORIES } from './model.js';
 import {mountLearning} from './learning-ui.js';
 
 const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -39,8 +39,8 @@ $('periodic-table').addEventListener('keydown',event=>{
   event.preventDefault();
   if(target)tiles.get(target.z).focus();
 });
-function renderTable(){const term=$('search').value.trim().toLowerCase(),family=$('family').value,map=$('map').value,photo=$('photo-filter').value;const matches=[];const values=ELEMENTS.map(e=>e[map]).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);
-  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=(!term||`${e.z} ${e.name} ${e.alias} ${e.symbol} ${e.english}`.toLowerCase().includes(term))&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.tabIndex=matched?0:-1;tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches.push(e);}
+function renderTable(){const matchingElements=new Set(searchElements($('search').value)),family=$('family').value,map=$('map').value,photo=$('photo-filter').value;const matches=[];const values=ELEMENTS.map(e=>e[map]).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);
+  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=matchingElements.has(e)&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.tabIndex=matched?0:-1;tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches.push(e);}
   const only=matches.length===1?matches[0]:null,openMatch=$('open-match');
   openMatch.hidden=!only;
   openMatch.value=only?String(only.z):'';
@@ -90,7 +90,23 @@ $('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEv
 function renderQuestion(){answered=false;const q=quiz[index],area=$('quiz');area.replaceChildren();const top=node('div','quiz-top');top.append(node('span',null,`${index+1} / ${quiz.length} · ${CATEGORIES[q.category]}`),node('span',null,`맞힌 문제 ${sessionCorrect}`));const track=node('div','quiz-track'),bar=node('span');bar.style.width=`${index/quiz.length*100}%`;track.append(bar);area.append(top,track,node('h2','question',q.prompt));const answers=node('div','answers');q.options.forEach((option,i)=>{const button=node('button','answer');button.append(node('b',null,i+1),node('span',null,option));button.addEventListener('click',()=>answer(i));answers.append(button);});area.append(answers);}
 function answer(choice){if(!quiz||answered||index>=quiz.length)return;answered=true;const q=quiz[index],correct=choice===q.answer;if(correct)sessionCorrect++;practice=recordAnswer(practice,q,correct);save();const buttons=[...$('quiz').querySelectorAll('.answer')];buttons.forEach((b,i)=>{b.disabled=true;b.classList.toggle('correct',i===q.answer);b.classList.toggle('wrong',i===choice&&!correct);});const explanation=node('div','explanation');explanation.setAttribute('role','status');explanation.append(node('strong',null,correct?'정답입니다.':'다시 확인해보세요.'),node('p',null,q.explanation));const bottom=node('div','quiz-bottom');bottom.append(node('span','small','숫자 1–4로 답 선택 · 풀이 후 Enter로 다음'));const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');next.id='next-question';next.addEventListener('click',()=>{if(!answered||quiz[index]!==q)return;answered=false;index++;if(index<quiz.length)renderQuestion();else showResult();});bottom.append(next);$('quiz').append(explanation,bottom);next.focus({preventScroll:true});}
 function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);}
-document.addEventListener('keydown',event=>{if(event.isComposing||event.keyCode===229||tab!=='practice'||$('element-dialog').open||event.ctrlKey||event.metaKey||event.altKey||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName))return;if(/^[1-4]$/.test(event.key)&&quiz&&!answered&&index<quiz.length){event.preventDefault();answer(Number(event.key)-1);}if(event.key==='Enter'&&answered&&event.target!==$('next-question')){$('next-question')?.click();}});
+document.addEventListener('keydown', event => {
+  const target = event.target instanceof Element ? event.target : document.activeElement;
+  if (event.isComposing || event.keyCode === 229 || tab !== 'practice' || $('element-dialog').open ||
+      event.ctrlKey || event.metaKey || event.altKey || target?.closest('input, select, textarea, [contenteditable="true"]')) return;
+  if (event.repeat) {
+    if (event.key === 'Enter' && target === $('next-question')) event.preventDefault();
+    return;
+  }
+  if (/^[1-4]$/.test(event.key) && quiz && !answered && index < quiz.length) {
+    event.preventDefault();
+    answer(Number(event.key) - 1);
+  }
+  if (event.key === 'Enter' && answered && !target?.closest('button, a, summary')) {
+    event.preventDefault();
+    $('next-question')?.click();
+  }
+});
 function renderRecord(){$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[practice.entries.filter(e=>e.errors>e.reviews).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>(b.errors-b.reviews)-(a.errors-a.reviews))){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`오답 ${entry.errors} · 복습 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
 function download(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('export-record').addEventListener('click',()=>download('element-atlas-practice.json',JSON.stringify(practice,null,2)));
