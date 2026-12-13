@@ -1,6 +1,6 @@
 import { ELEMENTS, DATASET } from './elements.js';
 import { PHOTO_PHASES,PHOTO_KINDS,hasSpecimen,matchesPhoto,photoCoverageLabel } from './photo-model.js';
-import { FAMILY_LABELS, PRACTICE_KEY, position, searchElements, generateQuiz, emptyPractice, parsePractice, recordAnswer, LEVELS, CATEGORIES } from './model.js';
+import { FAMILY_LABELS, PRACTICE_KEY, position, searchElements, generateQuiz, emptyPractice, parsePractice, recordAnswer, practiceAfterAnswer, LEVELS, CATEGORIES } from './model.js';
 import {mountLearning} from './learning-ui.js';
 
 const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -10,6 +10,31 @@ let tab='learn',compare=[],quiz=null,index=0,answered=false,sessionCorrect=0,pra
 try{const raw=localStorage.getItem(PRACTICE_KEY);if(raw){const parsed=parsePractice(raw);if(parsed)practice=parsed;else{storageBlocked=true;notify('저장된 학습 기록의 형식을 확인할 수 없습니다. 원본은 유지됩니다.');}}}catch{storageBlocked=true;}
 function notify(text){$('status').textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('status').textContent='',5000);}
 function save(){if(storageBlocked){notify('기록은 이번 화면에서만 유지됩니다. 파일로 저장할 수 있습니다.');return false;}try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practice));return true;}catch{storageBlocked=true;notify('브라우저 저장 공간을 사용할 수 없습니다. 기록을 파일로 저장하세요.');return false;}}
+function withPracticeLock(action) {
+  const locks=globalThis.navigator?.locks;
+  return locks ? locks.request(PRACTICE_KEY,action) : action();
+}
+function saveAnswer(question,correct){
+  return withPracticeLock(()=>{
+    if(!storageBlocked){
+      try{practice=practiceAfterAnswer(localStorage.getItem(PRACTICE_KEY),question,correct);}
+      catch{storageBlocked=true;}
+    }
+    if(storageBlocked)practice=recordAnswer(practice,question,correct);
+    save();
+    if(tab==='notebook')renderRecord();
+  });
+}
+window.addEventListener('storage',event=>{
+  if(storageBlocked||(event.key!==PRACTICE_KEY&&event.key!==null))return;
+  try{
+    const raw=localStorage.getItem(PRACTICE_KEY);
+    const latest=raw===null?emptyPractice():parsePractice(raw);
+    if(!latest)return;
+    practice=latest;
+    if(tab==='notebook')renderRecord();
+  }catch{storageBlocked=true;}
+});
 function link(text,url){const a=node('a',null,text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function switchTab(next){tab=next;for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==next;for(const b of document.querySelectorAll('[data-tab]')){if(b.dataset.tab===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(next==='notebook')renderRecord();}
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>switchTab(b.dataset.tab)));
@@ -88,7 +113,7 @@ function newSeed(){const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);
 function startQuiz(review=[]){if(quiz&&index<quiz.length&&!confirm('진행 중인 문제를 끝내고 새로 시작할까요?'))return;const level=Number($('level').value),category=$('category').value;quiz=generateQuiz({seed:newSeed(),level,category,count:Number($('question-count').value),review});if(!quiz.length){quiz=null;notify('이 난이도에는 선택한 범주의 문제가 없습니다. 범주나 난이도를 바꿔주세요.');return;}index=0;sessionCorrect=0;renderQuestion();}
 $('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEventListener('click',()=>{const ids=practice.entries.filter(e=>e.errors>e.reviews).map(e=>e.z);if(!ids.length){notify('복습할 오답 원소가 없습니다.');return;}startQuiz(ids);});
 function renderQuestion(){answered=false;const q=quiz[index],area=$('quiz');area.replaceChildren();const top=node('div','quiz-top');top.append(node('span',null,`${index+1} / ${quiz.length} · ${CATEGORIES[q.category]}`),node('span',null,`맞힌 문제 ${sessionCorrect}`));const track=node('div','quiz-track'),bar=node('span');bar.style.width=`${index/quiz.length*100}%`;track.append(bar);area.append(top,track,node('h2','question',q.prompt));const answers=node('div','answers');q.options.forEach((option,i)=>{const button=node('button','answer');button.append(node('b',null,i+1),node('span',null,option));button.addEventListener('click',()=>answer(i));answers.append(button);});area.append(answers);}
-function answer(choice){if(!quiz||answered||index>=quiz.length)return;answered=true;const q=quiz[index],correct=choice===q.answer;if(correct)sessionCorrect++;practice=recordAnswer(practice,q,correct);save();const buttons=[...$('quiz').querySelectorAll('.answer')];buttons.forEach((b,i)=>{b.disabled=true;b.classList.toggle('correct',i===q.answer);b.classList.toggle('wrong',i===choice&&!correct);});const explanation=node('div','explanation');explanation.setAttribute('role','status');explanation.append(node('strong',null,correct?'정답입니다.':'다시 확인해보세요.'),node('p',null,q.explanation));const bottom=node('div','quiz-bottom');bottom.append(node('span','small','숫자 1–4로 답 선택 · 풀이 후 Enter로 다음'));const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');next.id='next-question';next.addEventListener('click',()=>{if(!answered||quiz[index]!==q)return;answered=false;index++;if(index<quiz.length)renderQuestion();else showResult();});bottom.append(next);$('quiz').append(explanation,bottom);next.focus({preventScroll:true});}
+function answer(choice){if(!quiz||answered||index>=quiz.length)return;answered=true;const q=quiz[index],correct=choice===q.answer;if(correct)sessionCorrect++;saveAnswer(q,correct);const buttons=[...$('quiz').querySelectorAll('.answer')];buttons.forEach((b,i)=>{b.disabled=true;b.classList.toggle('correct',i===q.answer);b.classList.toggle('wrong',i===choice&&!correct);});const explanation=node('div','explanation');explanation.setAttribute('role','status');explanation.append(node('strong',null,correct?'정답입니다.':'다시 확인해보세요.'),node('p',null,q.explanation));const bottom=node('div','quiz-bottom');bottom.append(node('span','small','숫자 1–4로 답 선택 · 풀이 후 Enter로 다음'));const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');next.id='next-question';next.addEventListener('click',()=>{if(!answered||quiz[index]!==q)return;answered=false;index++;if(index<quiz.length)renderQuestion();else showResult();});bottom.append(next);$('quiz').append(explanation,bottom);next.focus({preventScroll:true});}
 function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);}
 document.addEventListener('keydown', event => {
   const target = event.target instanceof Element ? event.target : document.activeElement;
@@ -110,8 +135,11 @@ document.addEventListener('keydown', event => {
 function renderRecord(){$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[practice.entries.filter(e=>e.errors>e.reviews).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>(b.errors-b.reviews)-(a.errors-a.reviews))){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`오답 ${entry.errors} · 복습 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
 function download(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('export-record').addEventListener('click',()=>download('element-atlas-practice.json',JSON.stringify(practice,null,2)));
-$('import-record').addEventListener('change',async event=>{const generation=++importGeneration,file=event.target.files[0];event.target.value='';if(!file)return;if(file.size>40000){notify('기록 파일이 너무 큽니다. 최대 40KB입니다.');return;}let raw;try{raw=await file.text();}catch{if(generation===importGeneration)notify('기록 파일을 읽지 못했습니다. 기존 기록은 유지됩니다.');return;}if(generation!==importGeneration)return;const parsed=parsePractice(raw);if(!parsed){notify('지원하지 않는 기록 파일입니다. 기존 기록은 유지됩니다.');return;}if(!confirm('현재 학습 기록을 불러온 기록으로 바꿀까요?'))return;practice=parsed;storageBlocked=false;const stored=save();renderRecord();notify(stored?'학습 기록을 불러와 저장했습니다.':'이 화면에 불러왔지만 브라우저에 저장하지 못했습니다. 새로고침 전에 파일로 저장하세요.');});
-$('reset-record').addEventListener('click',()=>{if(!confirm('이 브라우저의 학습 기록을 초기화할까요? 필요한 기록은 먼저 파일로 저장하세요.'))return;importGeneration++;practice=emptyPractice();storageBlocked=false;save();renderRecord();});
+$('import-record').addEventListener('change',async event=>{const generation=++importGeneration,file=event.target.files[0];event.target.value='';if(!file)return;if(file.size>40000){notify('기록 파일이 너무 큽니다. 최대 40KB입니다.');return;}let raw;try{raw=await file.text();}catch{if(generation===importGeneration)notify('기록 파일을 읽지 못했습니다. 기존 기록은 유지됩니다.');return;}if(generation!==importGeneration)return;const parsed=parsePractice(raw);if(!parsed){notify('지원하지 않는 기록 파일입니다. 기존 기록은 유지됩니다.');return;}if(!confirm('현재 학습 기록을 불러온 기록으로 바꿀까요?'))return;await withPracticeLock(()=>{
+  if(generation!==importGeneration)return;
+  practice=parsed;storageBlocked=false;const stored=save();renderRecord();notify(stored?'학습 기록을 불러와 저장했습니다.':'이 화면에 불러왔지만 브라우저에 저장하지 못했습니다. 새로고침 전에 파일로 저장하세요.');
+});});
+$('reset-record').addEventListener('click',()=>{if(!confirm('이 브라우저의 학습 기록을 초기화할까요? 필요한 기록은 먼저 파일로 저장하세요.'))return;importGeneration++;withPracticeLock(()=>{practice=emptyPractice();storageBlocked=false;save();renderRecord();});});
 $('source-summary').textContent=`수치 자료 ${DATASET.acquired} · 사진 검토 ${DATASET.photoReviewed} · ${DATASET.photoCount}종 / ${DATASET.photoFileCount}장 · 결정 자료 ${DATASET.crystalCount}종`;
 $('coverage-summary').textContent=`표본·도금·현미경 ${DATASET.specimenCount}종 · 기타 관측 자료 ${DATASET.observationCount}종 · 사진 미수록 ${118-DATASET.photoCount}종`;
 for(const e of ELEMENTS){const row=node('article','coverage-item'),button=node('button',null,`${e.z} · ${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(e.z));row.append(button,node('small',null,photoCoverageLabel(e)),node('p',null,e.photoReview.note));$('photo-inventory').append(row);

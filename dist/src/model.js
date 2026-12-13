@@ -39,6 +39,11 @@ export function parsePractice(raw) {
     return {version:1,answered:p.answered,correct:p.correct,entries:p.entries.map(({z,errors,reviews})=>({z,errors,reviews}))};
   }catch{return null;}
 }
+export function practiceAfterAnswer(raw, question, correct) {
+  const latest = raw === null ? emptyPractice() : parsePractice(raw);
+  if (!latest) throw new TypeError('Invalid practice record');
+  return recordAnswer(latest, question, correct);
+}
 export function recordAnswer(practice, question, correct) {
   const p=structuredClone(practice);p.answered=Math.min(100000,p.answered+1);p.correct=Math.min(p.answered,p.correct+(correct?1:0));
   for(const z of new Set(question.elements)){let entry=p.entries.find(e=>e.z===z);if(!entry){entry={z,errors:0,reviews:0};p.entries.push(entry);}entry[correct?'reviews':'errors']=Math.min(10000,entry[correct?'reviews':'errors']+1);}
