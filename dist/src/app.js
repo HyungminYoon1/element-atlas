@@ -47,12 +47,23 @@ const featured=ELEMENTS[28].photos[0];if(featured)$('feature-image').src=feature
 for(const z of [2,8,9,17,18,54]){const e=ELEMENTS[z-1],p=e.photos.at(-1),button=node('button','phase-card'),img=node('img');img.src=p.file;img.alt=p.label;img.loading='lazy';const text=node('span','phase-card-copy');text.append(node('strong',null,`${e.symbol} · ${e.name}`),node('small',null,PHOTO_PHASES[p.phase]));button.append(img,text);button.addEventListener('click',()=>openElement(z,e.photos.length-1));$('phase-collection').append(button);}
 for(const [value,label] of Object.entries(FAMILY_LABELS)){const option=node('option',null,label);option.value=value;$('family').append(option);const legend=node('span');const swatch=node('i');swatch.style.background=familyColors[value];legend.append(swatch,document.createTextNode(label));$('legend').append(legend);}
 const tiles=new Map();
+let tableStop=1;
+function setTableStop(z){
+  if(tiles.has(tableStop)) tiles.get(tableStop).tabIndex=-1;
+  tableStop=z;
+  if(tiles.has(z)) tiles.get(z).tabIndex=0;
+}
+$('periodic-table').addEventListener('focusin',event=>{
+  const z=Number(event.target.dataset.z);
+  if(tiles.has(z)&&!event.target.classList.contains('filtered'))setTableStop(z);
+});
 for(const e of ELEMENTS){const pos=position(e),button=node('button','element');button.style.gridRow=pos.row;button.style.gridColumn=pos.column;button.dataset.z=e.z;button.setAttribute('aria-label',`${e.z} ${e.name} ${e.symbol} · 상세 정보`);button.append(node('span','z',e.z),node('span','symbol',e.symbol),node('span','name',e.name));if(e.photos.length)button.append(node('i',hasSpecimen(e)?'has-photo':'has-photo observation'));button.addEventListener('click',()=>openElement(e.z));tiles.set(e.z,button);$('periodic-table').append(button);}
 for(const [row,text] of [[6,'57–71'],[7,'89–103'],[9,'란타넘족'],[10,'악티늄족']]){const label=node('span','group-marker',text);label.style.gridRow=row;$('periodic-table').append(label);}
 $('periodic-table').addEventListener('keydown',event=>{
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
   const z=Number(event.target.dataset.z);
   if(!z||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;
-  const visible=ELEMENTS.filter(e=>tiles.get(e.z).tabIndex===0);
+  const visible=ELEMENTS.filter(e=>!tiles.get(e.z).classList.contains('filtered'));
   let target;
   if(event.key==='ArrowRight')target=visible.find(e=>e.z>z);
   else if(event.key==='ArrowLeft')target=visible.reverse().find(e=>e.z<z);
@@ -65,7 +76,8 @@ $('periodic-table').addEventListener('keydown',event=>{
   if(target)tiles.get(target.z).focus();
 });
 function renderTable(){const matchingElements=new Set(searchElements($('search').value)),family=$('family').value,map=$('map').value,photo=$('photo-filter').value;const matches=[];const values=ELEMENTS.map(e=>e[map]).filter(Number.isFinite),max=Math.max(...values,1),min=Math.min(...values,0);
-  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=matchingElements.has(e)&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.tabIndex=matched?0:-1;tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches.push(e);}
+  for(const e of ELEMENTS){const tile=tiles.get(e.z),matched=matchingElements.has(e)&&(family==='all'||e.family===family)&&matchesPhoto(e,photo);tile.classList.toggle('filtered',!matched);tile.tabIndex=-1;tile.style.setProperty('--tile',map==='family'?familyColors[e.family]||'#e4e6dd':e[map]==null?'#e9e8e3':`hsl(${160-95*((e[map]-min)/(max-min||1))} 38% ${93-27*((e[map]-min)/(max-min||1))}%)`);tile.title=`${e.name} ${e.symbol} · ${photoCoverageLabel(e)}${map==='family'?'':` · ${e[map]??'자료 없음'}${units[map]}`}`;tile.setAttribute('aria-pressed',compare.includes(e.z));if(matched)matches.push(e);}
+  setTableStop(matches.some(e=>e.z===tableStop)?tableStop:matches[0]?.z);
   const only=matches.length===1?matches[0]:null,openMatch=$('open-match');
   openMatch.hidden=!only;
   openMatch.value=only?String(only.z):'';
