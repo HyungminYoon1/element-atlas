@@ -36,7 +36,12 @@ export function parsePractice(raw) {
   if(typeof raw!=='string'||raw.length>40000)return null;
   try{const p=JSON.parse(raw);if(p?.version!==1||!Number.isInteger(p.answered)||!Number.isInteger(p.correct)||p.answered<0||p.answered>100000||p.correct<0||p.correct>p.answered||!Array.isArray(p.entries)||p.entries.length>118)return null;
     const ids=new Set();for(const e of p.entries){if(!Number.isInteger(e.z)||e.z<1||e.z>118||ids.has(e.z)||!Number.isInteger(e.errors)||e.errors<0||e.errors>10000||!Number.isInteger(e.reviews)||e.reviews<0||e.reviews>10000)return null;ids.add(e.z);}
-    return {version:1,answered:p.answered,correct:p.correct,entries:p.entries.map(({z,errors,reviews})=>({z,errors,reviews}))};
+    const practice={version:1,answered:p.answered,correct:p.correct,entries:p.entries.map(({z,errors,reviews})=>({z,errors,reviews}))};
+    if(Object.hasOwn(p,'due')){
+      if(!Array.isArray(p.due)||p.due.length>ids.size||new Set(p.due).size!==p.due.length||p.due.some(z=>!ids.has(z)))return null;
+      practice.due=p.due;
+    }
+    return practice;
   }catch{return null;}
 }
 export function practiceAfterAnswer(raw, question, correct) {
@@ -44,9 +49,21 @@ export function practiceAfterAnswer(raw, question, correct) {
   if (!latest) throw new TypeError('Invalid practice record');
   return recordAnswer(latest, question, correct);
 }
+// Older v1 backups only contain totals. Preserve their previous queue until the next answer.
+export function reviewQueue(practice){
+  return practice.due ?? practice.entries.filter(e=>e.errors>e.reviews).map(e=>e.z);
+}
 export function recordAnswer(practice, question, correct) {
+  const due=new Set(reviewQueue(practice));
   const p=structuredClone(practice);p.answered=Math.min(100000,p.answered+1);p.correct=Math.min(p.answered,p.correct+(correct?1:0));
-  for(const z of new Set(question.elements)){let entry=p.entries.find(e=>e.z===z);if(!entry){entry={z,errors:0,reviews:0};p.entries.push(entry);}entry[correct?'reviews':'errors']=Math.min(10000,entry[correct?'reviews':'errors']+1);}
+  for(const z of new Set(question.elements)){
+    let entry=p.entries.find(e=>e.z===z);
+    if(!entry){entry={z,errors:0,reviews:0};p.entries.push(entry);}
+    const counter=correct?'reviews':'errors';
+    entry[counter]=Math.min(10000,entry[counter]+1);
+    if(correct)due.delete(z);else due.add(z);
+  }
+  p.due=[...due];
   return p;
 }
 const find=z=>ELEMENTS[z-1];

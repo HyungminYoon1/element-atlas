@@ -40,3 +40,7 @@ Context: the user requests all photographable elements, including condensed gase
 Rationale: completeness of review does not mean all 118 elements have a visible bulk sample or that every existing image has reusable rights. A source-pending curium photo is a sourcing gap, not an assertion that curium cannot be observed. Captions separate substrates, ionization, discharge and oxidation from actual surface appearance. The architecture, runtime CSP, provider/cost, data retention and access control remain unchanged; photos stay same-origin and practice storage is untouched.
 
 Affected: photo manifest/importer, generated elements and credits, local photo/license assets, photo model/UI, README, coverage report, tests; WEB LAB catalog and actual preview. Follow-up: visually inspect every new image; check phase selectors and all filters at desktop/mobile; assert numerical facts and crystal records unchanged; preserve original/photo licensing distinctions; check source drift before a future refresh. The photo-only importer must never refetch numerical/COD data.
+
+## 2026-12-24 · 틀린 원소의 복습 시점
+
+누적 정답과 오답만 비교하면 이전 정답이 새 오답을 상쇄한다. dist/src/model.js에서 기존 v1 기록에 선택적인 due 목록을 둔다. 원소 번호는 기록 안의 중복 없는 최대 118개로 제한한다. 이전 파일은 기존 집계로 대상을 정하고 다음 답부터 최근 오답은 추가하고 정답은 제외한다. 누적값은 별도로 유지하며 개별 응답이나 시간은 기록하지 않는다. dist/src/app.js의 복습과 기록 화면은 같은 목록을 사용한다. 구버전 파일의 실제 마지막 정오 여부는 복원할 수 없으며 누적 상한, 가져오기와 여러 탭을 함께 점검한다.

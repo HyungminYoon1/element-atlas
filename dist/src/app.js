@@ -1,6 +1,6 @@
 import { ELEMENTS, DATASET } from './elements.js';
 import { PHOTO_PHASES,PHOTO_KINDS,hasSpecimen,matchesPhoto,photoCoverageLabel } from './photo-model.js';
-import { FAMILY_LABELS, PRACTICE_KEY, position, searchElements, generateQuiz, emptyPractice, parsePractice, recordAnswer, practiceAfterAnswer, LEVELS, CATEGORIES } from './model.js';
+import { FAMILY_LABELS, PRACTICE_KEY, position, searchElements, generateQuiz, emptyPractice, parsePractice, recordAnswer, practiceAfterAnswer, reviewQueue, LEVELS, CATEGORIES } from './model.js';
 import {mountLearning} from './learning-ui.js';
 
 const $=id=>document.getElementById(id),node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -123,10 +123,68 @@ $('close-detail').addEventListener('click',()=>$('element-dialog').close());$('e
 function renderCompare(){const area=$('compare');area.replaceChildren();if(!compare.length){area.append(node('div','empty-compare','원소를 눌러 상세 정보를 열고, 비교에 추가하세요.'));return;}for(const z of compare){const e=ELEMENTS[z-1],card=node('article','compare-card'),heading=node('h3',null,`${e.symbol} · ${e.name}`),remove=node('button',null,'제거');remove.setAttribute('aria-label',`${e.name} 비교에서 제거`);remove.addEventListener('click',()=>{compare=compare.filter(x=>x!==z);renderCompare();renderTable();});heading.append(remove);card.append(heading,factsList(e,true),node('div','electron-config',e.configuration));area.append(card);}}
 function newSeed(){const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);return bytes[0];}
 function startQuiz(review=[]){if(quiz&&index<quiz.length&&!confirm('진행 중인 문제를 끝내고 새로 시작할까요?'))return;const level=Number($('level').value),category=$('category').value;quiz=generateQuiz({seed:newSeed(),level,category,count:Number($('question-count').value),review});if(!quiz.length){quiz=null;notify('이 난이도에는 선택한 범주의 문제가 없습니다. 범주나 난이도를 바꿔주세요.');return;}index=0;sessionCorrect=0;renderQuestion();}
-$('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEventListener('click',()=>{const ids=practice.entries.filter(e=>e.errors>e.reviews).map(e=>e.z);if(!ids.length){notify('복습할 오답 원소가 없습니다.');return;}startQuiz(ids);});
-function renderQuestion(){answered=false;const q=quiz[index],area=$('quiz');area.replaceChildren();const top=node('div','quiz-top');top.append(node('span',null,`${index+1} / ${quiz.length} · ${CATEGORIES[q.category]}`),node('span',null,`맞힌 문제 ${sessionCorrect}`));const track=node('div','quiz-track'),bar=node('span');bar.style.width=`${index/quiz.length*100}%`;track.append(bar);area.append(top,track,node('h2','question',q.prompt));const answers=node('div','answers');q.options.forEach((option,i)=>{const button=node('button','answer');button.append(node('b',null,i+1),node('span',null,option));button.addEventListener('click',()=>answer(i));answers.append(button);});area.append(answers);}
-function answer(choice){if(!quiz||answered||index>=quiz.length)return;answered=true;const q=quiz[index],correct=choice===q.answer;if(correct)sessionCorrect++;saveAnswer(q,correct);const buttons=[...$('quiz').querySelectorAll('.answer')];buttons.forEach((b,i)=>{b.disabled=true;b.classList.toggle('correct',i===q.answer);b.classList.toggle('wrong',i===choice&&!correct);});const explanation=node('div','explanation');explanation.setAttribute('role','status');explanation.append(node('strong',null,correct?'정답입니다.':'다시 확인해보세요.'),node('p',null,q.explanation));const bottom=node('div','quiz-bottom');bottom.append(node('span','small','숫자 1–4로 답 선택 · 풀이 후 Enter로 다음'));const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');next.id='next-question';next.addEventListener('click',()=>{if(!answered||quiz[index]!==q)return;answered=false;index++;if(index<quiz.length)renderQuestion();else showResult();});bottom.append(next);$('quiz').append(explanation,bottom);next.focus({preventScroll:true});}
-function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);}
+$('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEventListener('click',()=>{const ids=reviewQueue(practice);if(!ids.length){notify('복습할 오답 원소가 없습니다.');return;}startQuiz(ids);});
+function updateQuizProgress(completed){
+  $('quiz').querySelector('.quiz-top span:last-child').textContent=`맞힌 문제 ${sessionCorrect}`;
+  $('quiz').querySelector('.quiz-track span').style.width=`${completed/quiz.length*100}%`;
+}
+function renderQuestion(){
+  answered=false;
+  const q=quiz[index],area=$('quiz');
+  const top=node('div','quiz-top'),track=node('div','quiz-track');
+  top.append(node('span',null,`${index+1} / ${quiz.length} · ${CATEGORIES[q.category]}`),node('span'));
+  track.append(node('span'));
+  const title=node('h2','question',q.prompt),answers=node('div','answers');
+  q.options.forEach((option,i)=>{
+    const button=node('button','answer');
+    button.append(node('b',null,i+1),node('span',null,option));
+    button.addEventListener('click',()=>answer(i));
+    answers.append(button);
+  });
+  area.replaceChildren(top,track,title,answers);
+  updateQuizProgress(index);
+  title.tabIndex=-1;
+  title.focus({preventScroll:true});
+  title.scrollIntoView({block:'nearest',behavior:'instant'});
+}
+function answer(choice){
+  if(!quiz||answered||index>=quiz.length)return;
+  answered=true;
+  const q=quiz[index],correct=choice===q.answer;
+  if(correct)sessionCorrect++;
+  updateQuizProgress(index+1);
+  saveAnswer(q,correct);
+  $('quiz').querySelectorAll('.answer').forEach((b,i)=>{
+    b.disabled=true;
+    b.classList.toggle('correct',i===q.answer);
+    b.classList.toggle('wrong',i===choice&&!correct);
+  });
+  const explanation=node('div','explanation');
+  explanation.setAttribute('role','status');
+  explanation.append(node('strong',null,correct?'정답입니다.':'다시 확인해보세요.'),node('p',null,q.explanation));
+  const bottom=node('div','quiz-bottom');
+  bottom.append(node('span','small','숫자 1–4로 답 선택 · 풀이 후 Enter로 다음'));
+  const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');
+  next.id='next-question';
+  next.addEventListener('click',()=>{
+    if(!answered||quiz[index]!==q)return;
+    answered=false;
+    index++;
+    if(index<quiz.length)renderQuestion();else showResult();
+  });
+  bottom.append(next);
+  $('quiz').append(explanation,bottom);
+  next.focus({preventScroll:true});
+  if(next.getBoundingClientRect().bottom>innerHeight || explanation.getBoundingClientRect().top<0){
+    explanation.scrollIntoView({block:'start',behavior:'instant'});
+  }
+}
+function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);
+  const heading=area.querySelector('h2');
+  heading.tabIndex=-1;
+  heading.focus({preventScroll:true});
+  heading.scrollIntoView({block:'nearest',behavior:'instant'});
+}
 document.addEventListener('keydown', event => {
   const target = event.target instanceof Element ? event.target : document.activeElement;
   if (event.isComposing || event.keyCode === 229 || tab !== 'practice' || $('element-dialog').open ||
@@ -144,7 +202,7 @@ document.addEventListener('keydown', event => {
     $('next-question')?.click();
   }
 });
-function renderRecord(){$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[practice.entries.filter(e=>e.errors>e.reviews).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>(b.errors-b.reviews)-(a.errors-a.reviews))){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`오답 ${entry.errors} · 복습 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
+function renderRecord(){const due=new Set(reviewQueue(practice));$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[reviewQueue(practice).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>Number(due.has(b.z))-Number(due.has(a.z))||b.errors-a.errors)){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`${due.has(entry.z)?"복습 필요 · ":""}오답 ${entry.errors} · 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
 function download(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('export-record').addEventListener('click',()=>download('element-atlas-practice.json',JSON.stringify(practice,null,2)));
 $('import-record').addEventListener('change',async event=>{const generation=++importGeneration,file=event.target.files[0];event.target.value='';if(!file)return;if(file.size>40000){notify('기록 파일이 너무 큽니다. 최대 40KB입니다.');return;}let raw;try{raw=await file.text();}catch{if(generation===importGeneration)notify('기록 파일을 읽지 못했습니다. 기존 기록은 유지됩니다.');return;}if(generation!==importGeneration)return;const parsed=parsePractice(raw);if(!parsed){notify('지원하지 않는 기록 파일입니다. 기존 기록은 유지됩니다.');return;}if(!confirm('현재 학습 기록을 불러온 기록으로 바꿀까요?'))return;await withPracticeLock(()=>{
