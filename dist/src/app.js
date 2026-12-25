@@ -9,7 +9,45 @@ const units={electronegativity:'',ionization:' eV',density:' g/cm³',melting:' K
 let tab='learn',compare=[],quiz=null,index=0,answered=false,sessionCorrect=0,practice=emptyPractice(),storageBlocked=false,importGeneration=0;
 try{const raw=localStorage.getItem(PRACTICE_KEY);if(raw){const parsed=parsePractice(raw);if(parsed)practice=parsed;else{storageBlocked=true;notify('저장된 학습 기록의 형식을 확인할 수 없습니다. 원본은 유지됩니다.');}}}catch{storageBlocked=true;}
 function notify(text){$('status').textContent=text;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('status').textContent='',5000);}
-function save(){if(storageBlocked){notify('기록은 이번 화면에서만 유지됩니다. 파일로 저장할 수 있습니다.');return false;}try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practice));return true;}catch{storageBlocked=true;notify('브라우저 저장 공간을 사용할 수 없습니다. 기록을 파일로 저장하세요.');return false;}}
+let pendingRecord=false, retryBase;
+const storageNote=$('record-storage'), normalNote=storageNote.textContent;
+function showStorageState(){
+  storageNote.textContent=pendingRecord?'기록을 저장하지 못했습니다. 기록 저장으로 파일을 보관하거나 공간을 확보한 뒤 다시 저장하세요.':
+    storageBlocked?'기기 기록을 읽지 못했습니다. 기존 기록은 그대로 유지했습니다.':normalNote;
+  $('retry-save').hidden=!pendingRecord||retryBase===undefined;
+}
+function save(){
+  pendingRecord=true;
+  if(storageBlocked){showStorageState();notify('기록은 이번 화면에서만 유지됩니다. 학습 기록에서 파일로 저장하세요.');return false;}
+  try{
+    retryBase=localStorage.getItem(PRACTICE_KEY);
+    const raw=JSON.stringify(practice);
+    localStorage.setItem(PRACTICE_KEY,raw);
+    if(localStorage.getItem(PRACTICE_KEY)!==raw)throw new Error('readback');
+    pendingRecord=false;retryBase=undefined;
+    return true;
+  }catch{
+    storageBlocked=true;
+    notify('브라우저 저장 공간을 사용할 수 없습니다. 기록을 파일로 저장하세요.');
+    return false;
+  }finally{showStorageState();}
+}
+$('retry-save').addEventListener('click',()=>withPracticeLock(()=>{
+  if(!pendingRecord||retryBase===undefined)return;
+  try{
+    if(localStorage.getItem(PRACTICE_KEY)!==retryBase){
+      storageNote.textContent='기기 기록이 바뀌어 덮어쓰지 않았습니다. 기록 저장으로 현재 풀이를 파일에 보관하세요.';
+      return;
+    }
+    storageBlocked=false;
+    if(save())notify('학습 기록을 저장했습니다.');
+  }catch{notify('기기 기록을 확인하지 못했습니다. 파일로 저장하세요.');}
+}));
+window.addEventListener('beforeunload',event=>{
+  if(!pendingRecord)return;
+  event.preventDefault();event.returnValue=true;
+});
+showStorageState();
 function withPracticeLock(action) {
   const locks=globalThis.navigator?.locks;
   return locks ? locks.request(PRACTICE_KEY,action) : action();
@@ -33,7 +71,7 @@ window.addEventListener('storage',event=>{
     if(!latest)return;
     practice=latest;
     if(tab==='notebook')renderRecord();
-  }catch{storageBlocked=true;}
+  }catch{storageBlocked=true;showStorageState();}
 });
 function link(text,url){const a=node('a',null,text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
 function switchTab(next){tab=next;for(const panel of document.querySelectorAll('.panel'))panel.hidden=panel.id!==next;for(const b of document.querySelectorAll('[data-tab]')){if(b.dataset.tab===next)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');}if(next==='notebook')renderRecord();}

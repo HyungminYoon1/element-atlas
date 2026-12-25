@@ -75,4 +75,50 @@ export const checks = {
     assert.ok(await page.locator(".question:focus,.answer:focus").count());
     assert.ok(await visible(".question"));
   },
+  async G04(page) {
+    // Disposable browser context only. Fill until the next write cannot grow.
+    const fillStorage = () => page.evaluate(() => {
+      window.testPads = [];
+      for (let n = 131072; n > 1; n = Math.floor(n / 2)) {
+        for (let j = 0; j < 60; j++) {
+          const key = "regression-pad-" + n + "-" + j;
+          try { localStorage.setItem(key, "x".repeat(n)); window.testPads.push(key); }
+          catch { break; }
+        }
+      }
+    });
+    const releaseSpace = () => page.evaluate(() => {
+      for (const key of window.testPads) localStorage.removeItem(key);
+    });
+    const guarded = () => page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", {cancelable:true})));
+    const click = sel => page.locator(sel).first().click();
+    const play = async () => {
+      await click("#quiz .answer");
+    };
+    await click("[data-tab=practice]");
+    await click("#start-quiz");
+    await play();
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("element-atlas-practice-v1"))?.answered === 1);
+    assert.equal(await guarded(), false);
+    await click("#next-question");
+    await fillStorage();
+    await play();
+    await page.locator("#status").filter({hasText:/저장 공간/}).waitFor();
+    await click("[data-tab=notebook]");
+    await page.waitForFunction(() => !document.getElementById("status").textContent);
+    assert.equal(await guarded(), true, "protect the unsaved answer");
+    assert.match(await page.locator("#record-storage").innerText(), /저장하지 못/);
+    const download = page.waitForEvent("download");
+    await click("#export-record");
+    const {readFile} = await import("node:fs/promises");
+    const data = JSON.parse(await readFile(await (await download).path(), "utf8"));
+    assert.equal(data.answered, 2);
+    await releaseSpace();
+    await click("#retry-save");
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("element-atlas-practice-v1"))?.answered === 2);
+    assert.equal(await guarded(), false);
+    await page.reload();
+    await click("[data-tab=notebook]");
+    assert.match(await page.locator("#record-stats").innerText(), /^2/);
+  },
 };
