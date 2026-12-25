@@ -160,7 +160,16 @@ function openElement(z,initialPhoto=0){const e=ELEMENTS[z-1];$('detail-family').
 $('close-detail').addEventListener('click',()=>$('element-dialog').close());$('element-dialog').addEventListener('click',event=>{if(event.target===$('element-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});
 function renderCompare(){const area=$('compare');area.replaceChildren();if(!compare.length){area.append(node('div','empty-compare','원소를 눌러 상세 정보를 열고, 비교에 추가하세요.'));return;}for(const z of compare){const e=ELEMENTS[z-1],card=node('article','compare-card'),heading=node('h3',null,`${e.symbol} · ${e.name}`),remove=node('button',null,'제거');remove.setAttribute('aria-label',`${e.name} 비교에서 제거`);remove.addEventListener('click',()=>{compare=compare.filter(x=>x!==z);renderCompare();renderTable();});heading.append(remove);card.append(heading,factsList(e,true),node('div','electron-config',e.configuration));area.append(card);}}
 function newSeed(){const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);return bytes[0];}
-function startQuiz(review=[]){if(quiz&&index<quiz.length&&!confirm('진행 중인 문제를 끝내고 새로 시작할까요?'))return;const level=Number($('level').value),category=$('category').value;quiz=generateQuiz({seed:newSeed(),level,category,count:Number($('question-count').value),review});if(!quiz.length){quiz=null;notify('이 난이도에는 선택한 범주의 문제가 없습니다. 범주나 난이도를 바꿔주세요.');return;}index=0;sessionCorrect=0;renderQuestion();}
+function startQuiz(review=[]){
+  const level=Number($('level').value),category=$('category').value;
+  const next=generateQuiz({seed:newSeed(),level,category,count:Number($('question-count').value),review});
+  if(!next.length){
+    notify('이 난이도에는 선택한 범주의 문제가 없습니다. 범주나 난이도를 바꿔주세요.');
+    return;
+  }
+  if(quiz&&index<quiz.length&&!confirm('진행 중인 문제를 끝내고 새로 시작할까요?'))return;
+  quiz=next;index=0;sessionCorrect=0;notify('');renderQuestion();
+}
 $('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEventListener('click',()=>{const ids=reviewQueue(practice);if(!ids.length){notify('복습할 오답 원소가 없습니다.');return;}startQuiz(ids);});
 function updateQuizProgress(completed){
   $('quiz').querySelector('.quiz-top span:last-child').textContent=`맞힌 문제 ${sessionCorrect}`;
@@ -205,7 +214,7 @@ function answer(choice){
   const next=node('button','primary',index+1===quiz.length?'결과 보기':'다음 문제 →');
   next.id='next-question';
   next.addEventListener('click',()=>{
-    if(!answered||quiz[index]!==q)return;
+    if(!answered||quiz?.[index]!==q)return;
     answered=false;
     index++;
     if(index<quiz.length)renderQuestion();else showResult();
