@@ -2,6 +2,36 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async L03(page) {
+    const key = "element-atlas-practice-v1";
+    const read = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+    await page.click("[data-tab=practice]");
+    await page.click("#start-quiz");
+    await page.locator(".answer").first().click();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered === 1, key);
+    const backup = await read();
+    await page.click("#next-question");
+    await page.locator(".answer").first().click();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered === 2, key);
+    const latest = await read();
+    await page.click("[data-tab=notebook]");
+    const restore = () => page.locator("#import-record").setInputFiles({
+      name:"record.json", mimeType:"application/json", buffer:Buffer.from(JSON.stringify(backup))
+    });
+    await page.evaluate(([key, first, next]) => {
+      localStorage.setItem(key, JSON.stringify(first));
+      window.confirm = () => { localStorage.setItem(key, JSON.stringify(next)); return true; };
+    }, [key, backup, latest]);
+    await restore();
+    await page.waitForFunction(() => document.querySelector("#record-stats strong").textContent === "1" ||
+      document.body.innerText.includes("기록이 바뀌어"));
+    assert.deepEqual(await read(), latest);
+    assert.equal(await page.innerText("#record-stats strong"), "2");
+    await page.evaluate(() => { window.confirm = () => true; });
+    await restore();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered === 1, key);
+    assert.deepEqual(await read(), backup);
+  },
   async K04(page) {
     const key = "element-atlas-practice-v1";
     const clear = page.locator("#reset-record");

@@ -272,10 +272,40 @@ document.addEventListener('keydown', event => {
 function renderRecord(){const due=new Set(reviewQueue(practice));$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[reviewQueue(practice).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>Number(due.has(b.z))-Number(due.has(a.z))||b.errors-a.errors)){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`${due.has(entry.z)?"복습 필요 · ":""}오답 ${entry.errors} · 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
 function download(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('export-record').addEventListener('click',()=>download('element-atlas-practice.json',JSON.stringify(practice,null,2)));
-$('import-record').addEventListener('change',async event=>{const generation=++importGeneration,file=event.target.files[0];event.target.value='';if(!file)return;if(file.size>40000){notify('기록 파일이 너무 큽니다. 최대 40KB입니다.');return;}let raw;try{raw=await file.text();}catch{if(generation===importGeneration)notify('기록 파일을 읽지 못했습니다. 기존 기록은 유지됩니다.');return;}if(generation!==importGeneration)return;const parsed=parsePractice(raw);if(!parsed){notify('지원하지 않는 기록 파일입니다. 기존 기록은 유지됩니다.');return;}if(!confirm('현재 학습 기록을 불러온 기록으로 바꿀까요?'))return;await withPracticeLock(()=>{
+function recordUnchanged(before,action){
+  try{
+    const latest=localStorage.getItem(PRACTICE_KEY);
+    if(latest===before)return true;
+    const updated=latest===null?emptyPractice():parsePractice(latest);
+    if(updated&&!pendingRecord){practice=updated;renderRecord();}
+    notify('기록이 바뀌어 '+action+' 취소했습니다. 최신 기록을 확인하고 필요한 기록은 파일로 저장하세요.');
+  }catch{notify('저장 상태를 확인하지 못해 '+action+' 취소했습니다.');}
+  return false;
+}
+$('import-record').addEventListener('change',async event=>{
+  const generation=++importGeneration,file=event.target.files[0];
+  event.target.value='';
+  if(!file)return;
+  if(file.size>40000){notify('기록 파일이 너무 큽니다. 최대 40KB입니다.');return;}
+  let raw,before;
+  try{before=localStorage.getItem(PRACTICE_KEY);}
+  catch{notify('저장 상태를 확인하지 못해 불러오기를 취소했습니다.');return;}
+  try{raw=await file.text();}
+  catch{if(generation===importGeneration)notify('기록 파일을 읽지 못했습니다. 기존 기록은 유지됩니다.');return;}
   if(generation!==importGeneration)return;
-  practice=parsed;storageBlocked=false;const stored=save();renderRecord();notify(stored?'학습 기록을 불러와 저장했습니다.':'이 화면에 불러왔지만 브라우저에 저장하지 못했습니다. 새로고침 전에 파일로 저장하세요.');
-});});
+  const parsed=parsePractice(raw);
+  if(!parsed){notify('지원하지 않는 기록 파일입니다. 기존 기록은 유지됩니다.');return;}
+  if(!confirm('현재 학습 기록을 불러온 기록으로 바꿀까요?'))return;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  await withPracticeLock(()=>{
+    if(generation!==importGeneration||!recordUnchanged(before,'불러오기를'))return;
+    practice=parsed;
+    storageBlocked=false;
+    const stored=save();
+    renderRecord();
+    notify(stored?'학습 기록을 불러와 저장했습니다.':'이 화면에 불러왔지만 브라우저에 저장하지 못했습니다. 새로고침 전에 파일로 저장하세요.');
+  });
+});
 $('reset-record').addEventListener('click',async()=>{
   let before;
   try{before=localStorage.getItem(PRACTICE_KEY);}
@@ -283,15 +313,7 @@ $('reset-record').addEventListener('click',async()=>{
   if(!confirm('이 브라우저의 학습 기록을 초기화할까요? 필요한 기록은 먼저 파일로 저장하세요.'))return;
   await new Promise(resolve=>setTimeout(resolve,0));
   withPracticeLock(()=>{
-    try{
-      const latest=localStorage.getItem(PRACTICE_KEY);
-      if(latest!==before){
-        const updated=latest===null?emptyPractice():parsePractice(latest);
-        if(updated&&!pendingRecord){practice=updated;renderRecord();}
-        notify('기록이 바뀌어 초기화를 취소했습니다. 최신 기록을 확인하고 필요한 기록은 파일로 저장하세요.');
-        return;
-      }
-    }catch{notify('저장 상태를 확인하지 못해 초기화하지 않았습니다.');return;}
+    if(!recordUnchanged(before,'초기화를'))return;
     importGeneration++;
     practice=emptyPractice();
     storageBlocked=false;
