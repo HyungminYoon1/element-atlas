@@ -2,6 +2,28 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async R08(page) {
+    await page.click("[data-tab=practice]");
+    await page.click("#start-quiz");
+    const question = await page.textContent("#quiz");
+    await page.click("[data-tab=explore]");
+    await page.fill("#search","oxygen");
+    await page.click('[data-z="8"]');
+    const review = page.getByRole("button", {name:"이 원소 복습"});
+    const prompts = [];
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => { prompts.push(d.message()); return prompts.length === 1 ? d.dismiss() : d.accept(); });
+    await review.click();
+    assert.equal(prompts.length,1);
+    assert.equal(await page.isVisible("#element-dialog"),true);
+    assert.equal(await page.inputValue("#search"),"oxygen");
+    assert.equal(await page.textContent("#quiz"),question);
+    assert.equal(await review.evaluate(el => document.activeElement === el),true);
+    await review.click();
+    assert.equal(await page.isVisible("#element-dialog"),false);
+    assert.equal(await page.isVisible("#practice"),true);
+    assert.equal(await page.evaluate(() => document.querySelector("#quiz").contains(document.activeElement)),true);
+  },
   async M04(page) {
     await page.click("[data-tab=explore]");
     await page.fill("#search", "oxygen");

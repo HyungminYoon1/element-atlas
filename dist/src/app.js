@@ -174,7 +174,10 @@ function openElement(z,initialPhoto=0,opener){
     renderCompare();renderTable();updateComparison();
   });
   updateComparison();
-  questionButton.addEventListener('click',()=>{$('element-dialog').close();switchTab('practice');startQuiz([z]);});
+  questionButton.addEventListener('click',()=>{
+    questionButton.focus({preventScroll:true});
+    startQuiz([z]);
+  });
   actions.append(compareButton,questionButton);right.append(actions,limit,node('h3',null,'결정 자료'));
   if(!e.crystals.length)right.append(node('p','small','현재 자료에서 검토 가능한 순수 원소 결정 기록을 찾지 못했습니다. 미관측·미수록 여부는 원문을 확인하세요.'));
   for(const c of e.crystals){const card=node('article','crystal-card'),wrap=node('div','crystal-body'),info=node('p');info.append(node('strong',null,`${c.group} · No. ${c.groupNumber}`),node('br'),document.createTextNode(`a ${c.a} · b ${c.b} · c ${c.c} Å`),node('br'),document.createTextNode(`α ${c.alpha}° · β ${c.beta}° · γ ${c.gamma}°`),node('br'),document.createTextNode(`온도: ${c.temperature?`${c.temperature} K`:'기재 없음'} · 압력: ${c.pressure?`${c.pressure} kPa`:'기재 없음'}`));wrap.append(cellDiagram(c),info);card.append(wrap);const details=node('details'),ref=node('p','small',`${c.authors} (${c.year}). ${c.title}${c.method?` · ${c.method}`:''}`);details.append(node('summary',null,`COD ${c.id} · 원문과 측정 조건`),ref,link('COD / CIF ↗',c.url));if(c.doi)details.append(document.createTextNode(' · '),link('원 논문 ↗','https://doi.org/'+c.doi));card.append(details);right.append(card);}
@@ -183,14 +186,17 @@ function openElement(z,initialPhoto=0,opener){
 $('close-detail').addEventListener('click',()=>$('element-dialog').close());$('element-dialog').addEventListener('click',event=>{if(event.target===$('element-dialog')){const r=event.target.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)event.target.close();}});
 function renderCompare(){const area=$('compare');area.replaceChildren();if(!compare.length){area.append(node('div','empty-compare','원소를 눌러 상세 정보를 열고, 비교에 추가하세요.'));return;}for(const z of compare){const e=ELEMENTS[z-1],card=node('article','compare-card'),heading=node('h3',null,`${e.symbol} · ${e.name}`),remove=node('button',null,'제거');remove.setAttribute('aria-label',`${e.name} 비교에서 제거`);remove.addEventListener('click',()=>{compare=compare.filter(x=>x!==z);renderCompare();renderTable();});heading.append(remove);card.append(heading,factsList(e,true),node('div','electron-config',e.configuration));area.append(card);}}
 function newSeed(){const bytes=new Uint32Array(1);crypto.getRandomValues(bytes);return bytes[0];}
-function startQuiz(review=[]){
-  const level=Number($('level').value),category=$('category').value;
+function startQuiz(review=[],category=$('category').value){
+  const level=Number($('level').value);
   const next=generateQuiz({seed:newSeed(),level,category,count:Number($('question-count').value),review});
   if(!next.length){
     notify('이 난이도에는 선택한 범주의 문제가 없습니다. 범주나 난이도를 바꿔주세요.');
     return;
   }
   if(quiz&&index<quiz.length&&!confirm('진행 중인 문제를 끝내고 새로 시작할까요?'))return;
+  if($('element-dialog').open)$('element-dialog').close();
+  if(tab!=='practice')switchTab('practice');
+  $('category').value=category;
   quiz=next;index=0;sessionCorrect=0;notify('');renderQuestion();
 }
 $('start-quiz').addEventListener('click',()=>startQuiz());$('review-quiz').addEventListener('click',()=>{const ids=reviewQueue(practice);if(!ids.length){notify('복습할 오답 원소가 없습니다.');return;}startQuiz(ids);});
@@ -330,4 +336,4 @@ for(const e of ELEMENTS){const row=node('article','coverage-item'),button=node('
   for(const p of e.photos){const item=node('article','credit');item.append(node('strong',null,`${e.symbol} · ${e.name} · ${p.label}`),node('p',null,`${PHOTO_PHASES[p.phase]} · ${PHOTO_KINDS[p.kind]}`),node('p',null,p.author),link(p.title,p.filePage),node('br'),link(p.license,p.licenseUrl),node('p',null,`${p.changes} · 원 라이선스 유지`));$('all-credits').append(item);}
 }
 renderTable();renderCompare();
-const learning=mountLearning($('learning'),{onElement:openElement,onPractice(category){switchTab('practice');$('category').value=category;startQuiz();}});
+const learning=mountLearning($('learning'),{onElement:openElement,onPractice(category){startQuiz([],category);}});
