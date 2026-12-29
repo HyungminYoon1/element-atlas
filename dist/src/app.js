@@ -276,7 +276,29 @@ $('import-record').addEventListener('change',async event=>{const generation=++im
   if(generation!==importGeneration)return;
   practice=parsed;storageBlocked=false;const stored=save();renderRecord();notify(stored?'학습 기록을 불러와 저장했습니다.':'이 화면에 불러왔지만 브라우저에 저장하지 못했습니다. 새로고침 전에 파일로 저장하세요.');
 });});
-$('reset-record').addEventListener('click',()=>{if(!confirm('이 브라우저의 학습 기록을 초기화할까요? 필요한 기록은 먼저 파일로 저장하세요.'))return;importGeneration++;withPracticeLock(()=>{practice=emptyPractice();storageBlocked=false;save();renderRecord();});});
+$('reset-record').addEventListener('click',async()=>{
+  let before;
+  try{before=localStorage.getItem(PRACTICE_KEY);}
+  catch{notify('저장 상태를 확인하지 못해 초기화하지 않았습니다.');return;}
+  if(!confirm('이 브라우저의 학습 기록을 초기화할까요? 필요한 기록은 먼저 파일로 저장하세요.'))return;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  withPracticeLock(()=>{
+    try{
+      const latest=localStorage.getItem(PRACTICE_KEY);
+      if(latest!==before){
+        const updated=latest===null?emptyPractice():parsePractice(latest);
+        if(updated&&!pendingRecord){practice=updated;renderRecord();}
+        notify('기록이 바뀌어 초기화를 취소했습니다. 최신 기록을 확인하고 필요한 기록은 파일로 저장하세요.');
+        return;
+      }
+    }catch{notify('저장 상태를 확인하지 못해 초기화하지 않았습니다.');return;}
+    importGeneration++;
+    practice=emptyPractice();
+    storageBlocked=false;
+    save();
+    renderRecord();
+  });
+});
 $('source-summary').textContent=`수치 자료 ${DATASET.acquired} · 사진 검토 ${DATASET.photoReviewed} · ${DATASET.photoCount}종 / ${DATASET.photoFileCount}장 · 결정 자료 ${DATASET.crystalCount}종`;
 $('coverage-summary').textContent=`표본·도금·현미경 ${DATASET.specimenCount}종 · 기타 관측 자료 ${DATASET.observationCount}종 · 사진 미수록 ${118-DATASET.photoCount}종`;
 for(const e of ELEMENTS){const row=node('article','coverage-item'),button=node('button',null,`${e.z} · ${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(e.z));row.append(button,node('small',null,photoCoverageLabel(e)),node('p',null,e.photoReview.note));$('photo-inventory').append(row);

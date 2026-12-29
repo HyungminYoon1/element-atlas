@@ -2,6 +2,36 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async K04(page) {
+    const key = "element-atlas-practice-v1";
+    const clear = page.locator("#reset-record");
+    const read = () => page.evaluate(k => JSON.parse(localStorage.getItem(k)), key);
+    const answer = async () => {
+      await page.click("[data-tab=practice]");
+      await page.click("#start-quiz");
+      await page.locator(".answer").first().click();
+    };
+    await answer();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered===1,key);
+    const initial = await read();
+    await page.reload();
+    await answer();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered===2,key);
+    const latest = await read();
+    await page.evaluate(([k,v]) => localStorage.setItem(k,JSON.stringify(v)),[key,initial]);
+    await page.reload();
+    await page.click("[data-tab=notebook]");
+    await page.evaluate(([k,v]) => {
+      window.confirm = () => { localStorage.setItem(k,JSON.stringify(v)); return true; };
+    },[key,latest]);
+    await clear.click();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered===0 ||
+      document.body.innerText.includes("기록이 바뀌어"),key);
+    assert.deepEqual(await read(),latest);
+    await page.evaluate(() => { window.confirm=()=>true; });
+    await clear.click();
+    await page.waitForFunction(k => JSON.parse(localStorage.getItem(k))?.answered===0,key);
+  },
   async J12(page) {
     await page.getByRole("button",{name:"주기율표",exact:true}).click();
     const open = async name => {
