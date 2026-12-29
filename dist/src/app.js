@@ -152,7 +152,27 @@ function openElement(z,initialPhoto=0){const e=ELEMENTS[z-1];$('detail-family').
   left.append(factsList(e));if(e.mass==null&&e.isotopeMass!=null)left.append(node('p','small',`PubChem 대표 동위원소 질량: ${e.isotopeMass} u · 표준 원자량과 다른 값입니다.`));
   right.append(node('h3',null,'전자배치'),node('div','electron-config',e.configuration));if(e.predicted)right.append(node('p','detail-warning','초중원소의 전자배치와 벌크 물성에는 예측이 포함됩니다. 실제 관측과 구분해 확인하세요.'));
   right.append(node('p','small','중성 원자의 바닥상태 기준. 궤도 표기 순서가 채워지는 순서나 이온화 순서를 항상 뜻하지는 않습니다.'));const learnConfig=node('button','learn-detail-link','전자배치 읽는 법 →');learnConfig.addEventListener('click',()=>{$('element-dialog').close();switchTab('learn');learning.open('filling');});right.append(learnConfig);
-  const actions=node('div','detail-actions'),compareButton=node('button',null,compare.includes(z)?'비교에서 빼기':'비교에 추가'),questionButton=node('button','primary','이 원소 복습');compareButton.addEventListener('click',()=>{if(compare.includes(z))compare=compare.filter(x=>x!==z);else if(compare.length<3)compare.push(z);else{notify('비교는 최대 3개까지 가능합니다.');return;}renderCompare();renderTable();compareButton.textContent=compare.includes(z)?'비교에서 빼기':'비교에 추가';});questionButton.addEventListener('click',()=>{$('element-dialog').close();switchTab('practice');startQuiz([z]);});actions.append(compareButton,questionButton);right.append(actions,node('h3',null,'결정 자료'));
+  const actions=node('div','detail-actions'),compareButton=node('button'),questionButton=node('button','primary','이 원소 복습');
+  const limit=node('p','small');
+  limit.id='comparison-limit';
+  limit.setAttribute('role','status');
+  function updateComparison(){
+    const included=compare.includes(z), full=!included && compare.length>=3;
+    compareButton.textContent=included?'비교에서 빼기':'비교에 추가';
+    if (full) compareButton.setAttribute('aria-describedby','comparison-limit');
+    else compareButton.removeAttribute('aria-describedby');
+    limit.textContent=full?'비교 3/3 · 비교 중인 원소를 하나 빼면 추가할 수 있습니다.':'';
+    limit.hidden=!full;
+  }
+  compareButton.addEventListener('click',()=>{
+    if(compare.includes(z))compare=compare.filter(x=>x!==z);
+    else if(compare.length<3)compare.push(z);
+    else {limit.scrollIntoView({block:"nearest"});return;}
+    renderCompare();renderTable();updateComparison();
+  });
+  updateComparison();
+  questionButton.addEventListener('click',()=>{$('element-dialog').close();switchTab('practice');startQuiz([z]);});
+  actions.append(compareButton,questionButton);right.append(actions,limit,node('h3',null,'결정 자료'));
   if(!e.crystals.length)right.append(node('p','small','현재 자료에서 검토 가능한 순수 원소 결정 기록을 찾지 못했습니다. 미관측·미수록 여부는 원문을 확인하세요.'));
   for(const c of e.crystals){const card=node('article','crystal-card'),wrap=node('div','crystal-body'),info=node('p');info.append(node('strong',null,`${c.group} · No. ${c.groupNumber}`),node('br'),document.createTextNode(`a ${c.a} · b ${c.b} · c ${c.c} Å`),node('br'),document.createTextNode(`α ${c.alpha}° · β ${c.beta}° · γ ${c.gamma}°`),node('br'),document.createTextNode(`온도: ${c.temperature?`${c.temperature} K`:'기재 없음'} · 압력: ${c.pressure?`${c.pressure} kPa`:'기재 없음'}`));wrap.append(cellDiagram(c),info);card.append(wrap);const details=node('details'),ref=node('p','small',`${c.authors} (${c.year}). ${c.title}${c.method?` · ${c.method}`:''}`);details.append(node('summary',null,`COD ${c.id} · 원문과 측정 조건`),ref,link('COD / CIF ↗',c.url));if(c.doi)details.append(document.createTextNode(' · '),link('원 논문 ↗','https://doi.org/'+c.doi));card.append(details);right.append(card);}
   const refs=node('div','ref-links');refs.append(link('PubChem 상세','https://pubchem.ncbi.nlm.nih.gov/element/'+e.symbol),link('CIAAW 표준 원자량',DATASET.source.weights));right.append(refs);grid.append(left,right);body.append(grid);if(!$('element-dialog').open)$('element-dialog').showModal();$('element-dialog').scrollTop=0;
