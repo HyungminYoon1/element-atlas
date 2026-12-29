@@ -79,10 +79,10 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()
 $('jump-practice').addEventListener('click',()=>switchTab('practice'));
 $('coverage').replaceChildren(...[[118,'원소'],[DATASET.photoCount,'사진 수록 원소'],[DATASET.photoFileCount,'사진'],[DATASET.crystalCount,'결정 자료']].map(([n,text])=>{const e=node('span');e.append(node('strong',null,n),document.createTextNode(text));return e;}));
 $('photo-coverage-note').textContent=`표본·도금·현미경 사진 ${DATASET.specimenCount}종 · 방전광 등 관측 자료 ${DATASET.observationCount}종`;
-$('featured').addEventListener('click',()=>openElement(29));
+$('featured').addEventListener('click',()=>openElement(29,0,$('featured')));
 // Do not hardcode an image extension: some licensed samples are PNG.
 const featured=ELEMENTS[28].photos[0];if(featured)$('feature-image').src=featured.file;
-for(const z of [2,8,9,17,18,54]){const e=ELEMENTS[z-1],p=e.photos.at(-1),button=node('button','phase-card'),img=node('img');img.src=p.file;img.alt=p.label;img.loading='lazy';const text=node('span','phase-card-copy');text.append(node('strong',null,`${e.symbol} · ${e.name}`),node('small',null,PHOTO_PHASES[p.phase]));button.append(img,text);button.addEventListener('click',()=>openElement(z,e.photos.length-1));$('phase-collection').append(button);}
+for(const z of [2,8,9,17,18,54]){const e=ELEMENTS[z-1],p=e.photos.at(-1),button=node('button','phase-card'),img=node('img');img.src=p.file;img.alt=p.label;img.loading='lazy';const text=node('span','phase-card-copy');text.append(node('strong',null,`${e.symbol} · ${e.name}`),node('small',null,PHOTO_PHASES[p.phase]));button.append(img,text);button.addEventListener('click',()=>openElement(z,e.photos.length-1,button));$('phase-collection').append(button);}
 for(const [value,label] of Object.entries(FAMILY_LABELS)){const option=node('option',null,label);option.value=value;$('family').append(option);const legend=node('span');const swatch=node('i');swatch.style.background=familyColors[value];legend.append(swatch,document.createTextNode(label));$('legend').append(legend);}
 const tiles=new Map();
 let tableStop=1;
@@ -95,7 +95,7 @@ $('periodic-table').addEventListener('focusin',event=>{
   const z=Number(event.target.dataset.z);
   if(tiles.has(z)&&!event.target.classList.contains('filtered'))setTableStop(z);
 });
-for(const e of ELEMENTS){const pos=position(e),button=node('button','element');button.style.gridRow=pos.row;button.style.gridColumn=pos.column;button.dataset.z=e.z;button.setAttribute('aria-label',`${e.z} ${e.name} ${e.symbol} · 상세 정보`);button.append(node('span','z',e.z),node('span','symbol',e.symbol),node('span','name',e.name));if(e.photos.length)button.append(node('i',hasSpecimen(e)?'has-photo':'has-photo observation'));button.addEventListener('click',()=>openElement(e.z));tiles.set(e.z,button);$('periodic-table').append(button);}
+for(const e of ELEMENTS){const pos=position(e),button=node('button','element');button.style.gridRow=pos.row;button.style.gridColumn=pos.column;button.dataset.z=e.z;button.setAttribute('aria-label',`${e.z} ${e.name} ${e.symbol} · 상세 정보`);button.append(node('span','z',e.z),node('span','symbol',e.symbol),node('span','name',e.name));if(e.photos.length)button.append(node('i',hasSpecimen(e)?'has-photo':'has-photo observation'));button.addEventListener('click',()=>openElement(e.z,0,button));tiles.set(e.z,button);$('periodic-table').append(button);}
 for(const [row,text] of [[6,'57–71'],[7,'89–103'],[9,'란타넘족'],[10,'악티늄족']]){const label=node('span','group-marker',text);label.style.gridRow=row;$('periodic-table').append(label);}
 $('periodic-table').addEventListener('keydown',event=>{
   if (event.altKey || event.ctrlKey || event.metaKey) return;
@@ -124,12 +124,12 @@ function renderTable(){const matchingElements=new Set(searchElements($('search')
   $('map-note').textContent=map==='family'?'숫자는 원자번호입니다. 초록 점은 표본 사진, 주황 점은 방전광 등 관측 자료입니다.':`진한 색일수록 값이 큽니다. 회색은 자료가 없는 항목입니다. ${map==='melting'||map==='density'?'측정 조건과 동소체에 따라 값이 달라집니다.':'PubChem 수록 값 기준입니다.'}`;
 }
 $('open-match').addEventListener('click',event=>{
-  if(event.currentTarget.value)openElement(Number(event.currentTarget.value));
+  if(event.currentTarget.value)openElement(Number(event.currentTarget.value),0,event.currentTarget);
 });
 $('search').addEventListener('keydown',event=>{
   if(event.key==='Enter'&&!event.isComposing&&event.keyCode!==229&&!event.repeat&&!$('open-match').hidden){
     event.preventDefault();
-    $('open-match').click();
+    openElement(Number($('open-match').value),0,event.currentTarget);
   }
 });
 for(const id of ['search','family','map','photo-filter'])$(id).addEventListener(id==='search'?'input':'change',renderTable);
@@ -142,7 +142,10 @@ function cellDiagram(crystal){const ns='http://www.w3.org/2000/svg';const svg=do
   for(let i=0;i<8;i++)for(const mask of [1,2,4]){const j=i^mask;if(j<i)continue;const p=project(points[i]),q=project(points[j]),line=document.createElementNS(ns,'line');for(const [k,v] of Object.entries({x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:'#6b9d7e','stroke-width':1.4}))line.setAttribute(k,v);svg.append(line);}
   for(const p of points){const [x,y]=project(p),circle=document.createElementNS(ns,'circle');for(const [k,v] of Object.entries({cx:x,cy:y,r:3,fill:'#337b5c'}))circle.setAttribute(k,v);svg.append(circle);}return svg;
 }
-function openElement(z,initialPhoto=0){const e=ELEMENTS[z-1];$('detail-family').textContent=`${FAMILY_LABELS[e.family]||e.family} · 원자번호 ${z}`;const body=$('element-detail');body.replaceChildren();const heading=node('div','detail-heading'),names=node('div');names.append(node('h2',null,e.name),node('small',null,e.english));heading.append(node('span','detail-symbol',e.symbol),names);body.append(heading);
+function openElement(z,initialPhoto=0,opener){
+  // A touch activation may leave the document body focused. Anchor native focus restoration.
+  opener?.focus({preventScroll:true});
+  const e=ELEMENTS[z-1];$('detail-family').textContent=`${FAMILY_LABELS[e.family]||e.family} · 원자번호 ${z}`;const body=$('element-detail');body.replaceChildren();const heading=node('div','detail-heading'),names=node('div');names.append(node('h2',null,e.name),node('small',null,e.english));heading.append(node('span','detail-symbol',e.symbol),names);body.append(heading);
   const grid=node('div','detail-grid'),left=node('div'),right=node('div');
   if(e.photos.length){const gallery=node('div','photo-gallery'),viewer=node('div'),choices=node('div','photo-choices');
     function showPhoto(index){const p=e.photos[index],figure=node('figure','sample-photo'),img=node('img');img.src=p.file;img.alt=p.caption;const caption=node('figcaption'),badges=node('div','photo-badges');badges.append(node('span',null,PHOTO_PHASES[p.phase]),node('span',null,PHOTO_KINDS[p.kind]));caption.append(badges,node('strong','photo-title',p.label),node('p',null,p.caption));const credit=node('span','credit-line',`${p.author} · `);credit.append(link(p.license,p.licenseUrl),document.createTextNode(' · '),link('원본 사진',p.filePage));caption.append(credit);figure.append(img,caption);viewer.replaceChildren(figure);for(const [i,b]of [...choices.children].entries())b.setAttribute('aria-pressed',i===index);}
@@ -246,7 +249,7 @@ function answer(choice){
     explanation.scrollIntoView({block:'start',behavior:'instant'});
   }
 }
-function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);
+function showResult(){const area=$('quiz'),all=quiz;area.replaceChildren(node('p','eyebrow','SESSION COMPLETE'),node('h2',null,'이번 학습 결과'),node('div','result-score',`${sessionCorrect} / ${all.length}`),node('p','small','오답 원소는 학습 기록에서 다시 확인할 수 있습니다.'));const topics=node('div','result-topics');for(const z of [...new Set(all.flatMap(q=>q.elements))].slice(0,12)){const e=ELEMENTS[z-1],button=node('button',null,`${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(z,0,button));topics.append(button);}const again=node('button','primary','다른 문제 풀기');again.addEventListener('click',()=>{quiz=null;startQuiz();});area.append(topics,again);
   const heading=area.querySelector('h2');
   heading.tabIndex=-1;
   heading.focus({preventScroll:true});
@@ -269,7 +272,7 @@ document.addEventListener('keydown', event => {
     $('next-question')?.click();
   }
 });
-function renderRecord(){const due=new Set(reviewQueue(practice));$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[reviewQueue(practice).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>Number(due.has(b.z))-Number(due.has(a.z))||b.errors-a.errors)){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`${due.has(entry.z)?"복습 필요 · ":""}오답 ${entry.errors} · 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
+function renderRecord(){const due=new Set(reviewQueue(practice));$('record-stats').replaceChildren(...[[practice.answered,'완료한 문제'],[practice.answered?`${Math.round(practice.correct/practice.answered*100)}%`:'—','누적 정답률'],[reviewQueue(practice).length,'복습할 원소']].map(([value,label])=>{const s=node('div','stat-card');s.append(node('strong',null,value),node('span',null,label));return s;}));const area=$('review-elements');area.replaceChildren();for(const entry of [...practice.entries].sort((a,b)=>Number(due.has(b.z))-Number(due.has(a.z))||b.errors-a.errors)){const e=ELEMENTS[entry.z-1],b=node('button','review-element');b.append(node('strong',null,e.symbol),node('span',null,e.name),node('small',null,`${due.has(entry.z)?"복습 필요 · ":""}오답 ${entry.errors} · 정답 ${entry.reviews}`));b.addEventListener('click',()=>openElement(e.z,0,b));area.append(b);}if(!practice.entries.length)area.append(node('p','small','아직 학습 기록이 없습니다. 문제를 풀면 이곳에 쌓입니다.'));}
 function download(filename,text){const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));const a=node('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);}
 $('export-record').addEventListener('click',()=>download('element-atlas-practice.json',JSON.stringify(practice,null,2)));
 function recordUnchanged(before,action){
@@ -323,7 +326,7 @@ $('reset-record').addEventListener('click',async()=>{
 });
 $('source-summary').textContent=`수치 자료 ${DATASET.acquired} · 사진 검토 ${DATASET.photoReviewed} · ${DATASET.photoCount}종 / ${DATASET.photoFileCount}장 · 결정 자료 ${DATASET.crystalCount}종`;
 $('coverage-summary').textContent=`표본·도금·현미경 ${DATASET.specimenCount}종 · 기타 관측 자료 ${DATASET.observationCount}종 · 사진 미수록 ${118-DATASET.photoCount}종`;
-for(const e of ELEMENTS){const row=node('article','coverage-item'),button=node('button',null,`${e.z} · ${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(e.z));row.append(button,node('small',null,photoCoverageLabel(e)),node('p',null,e.photoReview.note));$('photo-inventory').append(row);
+for(const e of ELEMENTS){const row=node('article','coverage-item'),button=node('button',null,`${e.z} · ${e.symbol} ${e.name}`);button.addEventListener('click',()=>openElement(e.z,0,button));row.append(button,node('small',null,photoCoverageLabel(e)),node('p',null,e.photoReview.note));$('photo-inventory').append(row);
   for(const p of e.photos){const item=node('article','credit');item.append(node('strong',null,`${e.symbol} · ${e.name} · ${p.label}`),node('p',null,`${PHOTO_PHASES[p.phase]} · ${PHOTO_KINDS[p.kind]}`),node('p',null,p.author),link(p.title,p.filePage),node('br'),link(p.license,p.licenseUrl),node('p',null,`${p.changes} · 원 라이선스 유지`));$('all-credits').append(item);}
 }
 renderTable();renderCompare();
